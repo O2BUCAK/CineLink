@@ -89,68 +89,91 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  // Hide Express server fingerprint
+  app.disable('x-powered-by');
+
   // Trust proxy for secure headers behind Cloud Run / Nginx reverse proxies
   app.set('trust proxy', 1);
 
-  // Security Headers Middleware (OWASP recommended baseline)
+  const ALLOWED_ORIGINS = new Set([
+    'https://cinelink.ozbucak.com.tr',
+    'https://www.cinelink.ozbucak.com.tr',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+  ]);
+
+  const isTrustedOrigin = (origin: string, host?: string): boolean => {
+    try {
+      const parsed = new URL(origin);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+      if (ALLOWED_ORIGINS.has(parsed.origin)) return true;
+      if (host && parsed.host === host) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  };
+
+  // Security Headers Middleware
   app.use((req: Request, res: Response, next: NextFunction) => {
+    const isProd = process.env.NODE_ENV === "production";
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+
     // Prevent MIME-sniffing
     res.setHeader("X-Content-Type-Options", "nosniff");
     
-    // Prevent Clickjacking while allowing same-origin or preview contexts
+    // Prevent Clickjacking
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
-    
-    // Cross-Site Scripting filter
-    res.setHeader("X-XSS-Protection", "1; mode=block");
     
     // Referrer Policy
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     
-    // Content-Security-Policy (CSP) for robust XSS defense (Explicitly whitelisting Self, Google AdSense, Google Fonts, Firebase)
-    res.setHeader(
-      "Content-Security-Policy",
-      [
-        "default-src 'self'",
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://*.google.com https://*.gstatic.com https://*.googlesyndication.com",
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-        "font-src 'self' https://fonts.gstatic.com data:",
-        "img-src 'self' data: https: blob:",
-        "connect-src 'self' https: wss: https://*.googleapis.com https://*.firebaseio.com https://pagead2.googlesyndication.com",
-        "frame-src 'self' https://*.google.com https://googleads.g.doubleclick.net https://pagead2.googlesyndication.com",
-        "object-src 'none'",
-        "base-uri 'self'"
-      ].join("; ")
-    );
+    // Cross-Origin isolation headers compatible with Firebase Google Sign-In popup & AdSense
+    res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+
+    // Content-Security-Policy (CSP)
+    const cspDirectives = [
+      "default-src 'self'",
+      isProd
+        ? "script-src 'self' 'unsafe-inline' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://apis.google.com https://*.google.com https://*.gstatic.com https://*.doubleclick.net"
+        : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.adtrafficquality.google https://apis.google.com https://*.google.com https://*.gstatic.com https://*.doubleclick.net",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com https://pagead2.googlesyndication.com https://*.googlesyndication.com https://*.doubleclick.net https://*.adtrafficquality.google https://*.google.com wss://*.firebaseio.com",
+      "frame-src 'self' https://cinelink-12d5a.firebaseapp.com https://*.firebaseapp.com https://accounts.google.com https://*.google.com https://googleads.g.doubleclick.net https://*.doubleclick.net https://*.googlesyndication.com https://*.adtrafficquality.google",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      isProd && req.headers.host?.includes('ozbucak.com.tr') ? "frame-ancestors 'self'" : "frame-ancestors 'self' https://aistudio.google.com https://*.googleusercontent.com",
+    ];
+    if (isHttps) {
+      cspDirectives.push("upgrade-insecure-requests");
+    }
+    res.setHeader("Content-Security-Policy", cspDirectives.join("; "));
 
     // Feature & Permissions Policy
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()");
     
     // Strict Transport Security (HSTS)
-    if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
-      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+    if (isHttps) {
+      res.setHeader("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload");
     }
 
-    // Defense-in-depth CORS configuration: Replaces wildcard '*' with validated origin whitelist
+    // Strict CORS configuration (exact origin matching, no wildcard)
     const requestOrigin = req.headers.origin;
     const requestHost = req.headers.host;
-    const isTrustedOrigin = !requestOrigin || 
-      (requestHost && requestOrigin.includes(requestHost)) ||
-      requestOrigin.endsWith('.run.app') ||
-      requestOrigin.includes('localhost') ||
-      requestOrigin.includes('127.0.0.1');
 
-    if (requestOrigin && isTrustedOrigin) {
+    if (requestOrigin && isTrustedOrigin(requestOrigin, requestHost)) {
       res.setHeader("Access-Control-Allow-Origin", requestOrigin);
       res.setHeader("Vary", "Origin");
-    } else if (!requestOrigin && requestHost) {
-      const proto = req.secure || req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-      res.setHeader("Access-Control-Allow-Origin", `${proto}://${requestHost}`);
     }
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
 
     if (req.method === 'OPTIONS') {
-      res.sendStatus(200);
+      res.sendStatus(204);
       return;
     }
     next();

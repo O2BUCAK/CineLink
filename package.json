@@ -30,7 +30,7 @@
     "vite": "^6.4.5"
   },
   "overrides": {
-    "protobufjs": ">=7.6.5",
+    "protobufjs": "^7.6.6",
     "undici": ">=8.12.3",
     "nanoid": ">=3.3.17",
     "qs": ">=6.17.1",

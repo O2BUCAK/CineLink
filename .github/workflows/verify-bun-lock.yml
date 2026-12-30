@@ -26,6 +26,11 @@ jobs:
       - name: Regenerate lockfile using Bun
         run: bun install --lockfile-only
 
+      - name: Print generated gRPC lock metadata
+        run: |
+          grep -n -A 2 -B 2 '"@grpc/grpc-js"' bun.lock || true
+          sed -n '25,45p' bun.lock
+
       - name: Upload generated lockfile for review
         if: always()
         uses: actions/upload-artifact@v4

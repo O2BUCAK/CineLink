@@ -1,4 +1,14 @@
-name: Regenerate Bun lockfile
+name: Deprecated lockfile regeneration workflow
+
+on:
+  workflow_dispatch:
+
+jobs:
+  retired:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Lockfiles are not auto-rewritten by CI. Use verify-bun-lock."
+
 
 on:
   pull_request:

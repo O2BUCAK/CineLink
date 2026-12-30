@@ -39,3 +39,38 @@ jobs:
 
       - name: Fail if committed Bun lockfile is out of date
         run: git diff --exit-code -- bun.lock
+
+  regenerate-once:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Regenerate lockfile from manifests
+        run: bun install --lockfile-only
+
+      - name: Validate generated lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Commit generated lockfile if changed
+        run: |
+          if git diff --quiet -- bun.lock; then
+            echo "bun.lock is already current"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bun.lock
+          git commit -m "fix(deps): regenerate Bun lockfile with patched grpc-js"
+          git push origin HEAD:${{ github.event.pull_request.head.ref }}

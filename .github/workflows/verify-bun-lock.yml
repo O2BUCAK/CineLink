@@ -32,7 +32,7 @@ jobs:
         run: npm ci
 
       - name: Assert patched gRPC version is locked
-        run: grep -Fq '"@grpc/grpc-js@1.14.5"' bun.lock
+        run: grep -Fq '"@grpc/grpc-js@1.14.7"' bun.lock
 
       - name: Regenerate Bun lockfile for drift detection
         run: bun install --lockfile-only

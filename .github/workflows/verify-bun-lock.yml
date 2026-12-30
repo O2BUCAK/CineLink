@@ -6,6 +6,7 @@ on:
     types: [opened, synchronize, reopened]
     paths:
       - package.json
+      - package-lock.json
       - bun.lock
       - .github/workflows/verify-bun-lock.yml
       - .github/workflows/regenerate-bun-lock.yml
@@ -14,7 +15,7 @@ permissions:
   contents: read
 
 jobs:
-  regenerate-and-verify:
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR
@@ -22,26 +23,17 @@ jobs:
 
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
-
-      - name: Regenerate lockfile using Bun
-        run: bun install --lockfile-only
-
-      - name: Print generated gRPC lock metadata
-        run: |
-          grep -n -A 2 -B 2 '"@grpc/grpc-js"' bun.lock || true
-          sed -n '25,45p' bun.lock
-
-      - name: Upload generated lockfile for review
-        if: always()
-        uses: actions/upload-artifact@v4
         with:
-          name: regenerated-bun-lock
-          path: bun.lock
-          if-no-files-found: error
-          retention-days: 7
+          bun-version: 1.5.0
 
-      - name: Verify frozen install
+      - name: Verify committed Bun lockfile
         run: bun install --frozen-lockfile
 
       - name: Verify npm lockfile
         run: npm ci
+
+      - name: Regenerate Bun lockfile for drift detection
+        run: bun install --lockfile-only
+
+      - name: Fail if committed Bun lockfile is out of date
+        run: git diff --exit-code -- bun.lock

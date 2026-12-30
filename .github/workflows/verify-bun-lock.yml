@@ -35,7 +35,28 @@ jobs:
         run: node -e "const p=require('./package-lock.json').packages['node_modules/@grpc/grpc-js']; if (p?.version !== '1.14.7') process.exit(1)"
 
       - name: Assert Bun override matches package.json
-        run: node --input-type=module -e 'import { readFileSync } from "node:fs"; const p = JSON.parse(readFileSync("package.json", "utf8")).overrides["@grpc/grpc-js"]; const l = readFileSync("bun.lock", "utf8"); const m = l.match(/"overrides"\\s*:\\s*\\{[^}]*"@grpc\\/grpc-js"\\s*:\\s*"([^"]+)"/); if (m?.[1] !== p) process.exit(1)'
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from "node:fs";
+
+          const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
+          const bunLock = readFileSync("bun.lock", "utf8");
+          const expected = packageJson.overrides?.["@grpc/grpc-js"];
+          const overrideLine = bunLock
+            .split("\n")
+            .find((line) => line.trimStart().startsWith('"@grpc/grpc-js":'));
+
+          const actual = overrideLine
+            ?.slice(overrideLine.indexOf(":") + 1)
+            .trim()
+            .replaceAll('"', "")
+            .replaceAll(",", "");
+
+          if (!expected || actual !== expected) {
+            console.error(`Bun override mismatch: package.json=${expected}, bun.lock=${actual}`);
+            process.exit(1);
+          }
+          NODE
 
       - name: Assert resolved Bun package version
         run: grep -Fq '"@grpc/grpc-js@1.14.7"' bun.lock

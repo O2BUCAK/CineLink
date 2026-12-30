@@ -1,0 +1,41 @@
+name: Verify Bun lockfile
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - package.json
+      - package-lock.json
+      - bun.lock
+      - .github/workflows/verify-bun-lock.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+
+      - name: Verify committed Bun lockfile
+        run: bun install --frozen-lockfile
+
+      - name: Verify npm lockfile
+        run: npm ci
+
+      - name: Assert patched gRPC version is locked
+        run: grep -Fq '"@grpc/grpc-js@1.14.5"' bun.lock
+
+      - name: Regenerate Bun lockfile for drift detection
+        run: bun install --lockfile-only
+
+      - name: Fail if committed Bun lockfile is out of date
+        run: git diff --exit-code -- bun.lock

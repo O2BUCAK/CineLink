@@ -34,7 +34,10 @@ jobs:
       - name: Assert patched gRPC version is locked in npm
         run: node -e "const p=require('./package-lock.json').packages['node_modules/@grpc/grpc-js']; if (p?.version !== '1.14.7') process.exit(1)"
 
-      - name: Assert patched gRPC version is locked
+      - name: Assert Bun override matches package.json
+        run: node -e "const p=require('./package.json').overrides['@grpc/grpc-js']; const l=require('./bun.lock'); if (!l.includes('\\\"@grpc/grpc-js\\\": \\\"'+p+'\\\"')) process.exit(1)"
+
+      - name: Assert resolved Bun package version
         run: grep -Fq '"@grpc/grpc-js@1.14.7"' bun.lock
 
       - name: Regenerate Bun lockfile for drift detection

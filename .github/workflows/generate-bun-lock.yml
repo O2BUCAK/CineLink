@@ -1,9 +1,9 @@
 name: Regenerate Bun lockfile
 
 on:
-  push:
-    branches:
-      - security/bun-lock-grpc-js
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
     paths:
       - package.json
       - package-lock.json
@@ -17,7 +17,7 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout branch
+      - name: Checkout PR
         uses: actions/checkout@v4
 
       - name: Set up Bun

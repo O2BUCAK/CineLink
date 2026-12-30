@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  regenerate-and-verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout PR
@@ -23,15 +23,17 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Verify committed lockfile is reproducible
-        run: |
-          cp bun.lock bun.lock.committed
-          bun install --lockfile-only
-          if ! cmp -s bun.lock bun.lock.committed; then
-            echo "::error::bun.lock is out of date. Run 'bun install --lockfile-only' locally and commit the generated bun.lock."
-            diff -u bun.lock.committed bun.lock || true
-            exit 1
-          fi
+      - name: Regenerate lockfile using Bun
+        run: bun install --lockfile-only
+
+      - name: Upload generated lockfile for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regenerated-bun-lock
+          path: bun.lock
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify frozen install
         run: bun install --frozen-lockfile

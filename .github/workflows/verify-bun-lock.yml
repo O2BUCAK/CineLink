@@ -35,7 +35,7 @@ jobs:
         run: node -e "const p=require('./package-lock.json').packages['node_modules/@grpc/grpc-js']; if (p?.version !== '1.14.7') process.exit(1)"
 
       - name: Assert Bun override matches package.json
-        run: node -e "const p=require('./package.json').overrides['@grpc/grpc-js']; const l=require('./bun.lock'); if (!l.includes('\\\"@grpc/grpc-js\\\": \\\"'+p+'\\\"')) process.exit(1)"
+        run: node --input-type=module -e 'import { readFileSync } from "node:fs"; const p = JSON.parse(readFileSync("package.json", "utf8")).overrides["@grpc/grpc-js"]; const l = readFileSync("bun.lock", "utf8"); if (!l.includes(`"@grpc/grpc-js": "${p}"`)) process.exit(1)'
 
       - name: Assert resolved Bun package version
         run: grep -Fq '"@grpc/grpc-js@1.14.7"' bun.lock

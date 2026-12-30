@@ -1,0 +1,40 @@
+name: Verify Bun lockfile
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+    paths:
+      - package.json
+      - bun.lock
+      - .github/workflows/verify-bun-lock.yml
+      - .github/workflows/regenerate-bun-lock.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PR
+        uses: actions/checkout@v4
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify committed lockfile is reproducible
+        run: |
+          cp bun.lock bun.lock.committed
+          bun install --lockfile-only
+          if ! cmp -s bun.lock bun.lock.committed; then
+            echo "::error::bun.lock is out of date. Run 'bun install --lockfile-only' locally and commit the generated bun.lock."
+            diff -u bun.lock.committed bun.lock || true
+            exit 1
+          fi
+
+      - name: Verify frozen install
+        run: bun install --frozen-lockfile
+
+      - name: Verify npm lockfile
+        run: npm ci
